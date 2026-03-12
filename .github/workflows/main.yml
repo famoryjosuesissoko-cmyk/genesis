@@ -1,0 +1,71 @@
+name: Pipeline CI/CD Complet
+
+on:
+  push:
+    branches: [ main]
+  pull_request:
+    branches: [ main]
+
+jobs:
+  # 1. ANALYSE ET QUALITÉ (Linting & Sécurité)
+  quality-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérification du code (MegaLinter)
+        # Analyse HTML, CSS, JS, Python et même tes fichiers Markdown
+        uses: oxsecurity/megalinter@v7
+        env:
+          VALIDATE_ALL_CODEBASE: false # Analyse uniquement les fichiers modifiés
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 2. TESTS UNITAIRES (Python & JS)
+  tests:
+    needs: quality-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Setup pour Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+      - name: Install Python dependencies
+        run: |
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: Run Python Tests
+        run: |
+          if [ -d tests ]; then pytest; fi
+
+      # Setup pour Node.js (Frontend)
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install JS dependencies
+        run: npm install
+      - name: Run JS Tests
+        run: npm test --if-present
+
+  # 3. DÉPLOIEMENT (CD)
+  deploy:
+    needs: tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déploiement via SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            cd ~/mon-projet
+            git pull origin main
+            # Relancer les services (ex: PM2 ou Systemd)
+            # npm install --production
+            # systemctl restart mon-app
